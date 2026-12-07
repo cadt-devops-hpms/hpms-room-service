@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoomStatus {
+  AVAILABLE_CLEAN
+  OCCUPIED
+  DIRTY
+  OUT_OF_SERVICE
+}
+
+model RoomType {
+  id               String  @id @default(uuid()) @db.Uuid
+  code             String  @unique // STD | DLX | SUITE
+  name             String
+  baseRatePerNight Decimal @db.Decimal(10, 2)
+  maxOccupancy     Int
+  amenities        Json    @default("[]")
+  rooms            Room[]
+}
+
+model Room {
+  id          String              @id @default(uuid()) @db.Uuid
+  roomNumber  String              @unique
+  floor       Int
+  roomTypeId  String              @db.Uuid
+  roomType    RoomType            @relation(fields: [roomTypeId], references: [id])
+  status      RoomStatus          @default(AVAILABLE_CLEAN)
+  lastEventAt DateTime? // newest event applied; older ones are ignored
+  updatedAt   DateTime            @updatedAt
+  history     RoomStatusHistory[]
+
+  @@index([roomTypeId])
+  @@index([status])
+}
+
+model RoomStatusHistory {
+  id               String     @id @default(uuid()) @db.Uuid
+  roomId           String     @db.Uuid
+  room             Room       @relation(fields: [roomId], references: [id])
+  previousStatus   RoomStatus
+  newStatus        RoomStatus
+  changedByService String // 'reservation-service' | 'cleaning-service' | 'manual'
+  reason           String
+  eventId          String?    @db.Uuid
+  createdAt        DateTime   @default(now())
+
+  @@index([roomId, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id @db.Uuid
+  processedAt DateTime @default(now())
+}

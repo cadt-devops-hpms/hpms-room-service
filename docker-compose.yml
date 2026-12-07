@@ -1,0 +1,42 @@
+# Local dev only: this service's Postgres (+ optional RabbitMQ).
+# The full stack (all 4 services, Caddy, one shared Postgres) lives in hpms-infra.
+services:
+  postgres:
+    image: postgres:16
+    container_name: room-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-room_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-room_db}
+    ports:
+      - "127.0.0.1:5433:5432"   # 5433 so it can run next to hpms-infra (5432), cleaning (5434), guest (5435)
+    volumes:
+      - room-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sh:/docker-entrypoint-initdb.d/init-test-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Optional: docker compose --profile events up -d --wait
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: room-rabbitmq
+    hostname: rabbitmq
+    profiles: [events]
+    environment:
+      RABBITMQ_DEFAULT_USER: hpms
+      RABBITMQ_DEFAULT_PASS: change-me
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  room-pgdata:
