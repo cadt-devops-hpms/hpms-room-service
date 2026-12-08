@@ -1,7 +1,8 @@
-import { Controller, Get, Module, Res } from '@nestjs/common';
+import { Controller, Get, Module, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { Counter, Histogram, collectDefaultMetrics, register } from 'prom-client';
+import { metricsAllowed } from '../api-key.guard';
 
 // process_cpu_seconds_total, process_resident_memory_bytes, nodejs_heap_size_used_bytes, ...
 collectDefaultMetrics();
@@ -44,7 +45,11 @@ export function metricsMiddleware(req: Request, res: Response, next: NextFunctio
 @Controller('metrics')
 export class MetricsController {
   @Get()
-  async metrics(@Res() res: Response): Promise<void> {
+  async metrics(@Req() req: Request, @Res() res: Response): Promise<void> {
+    if (!metricsAllowed(req.headers.authorization)) {
+      res.status(401).json({ statusCode: 401, message: 'Missing or invalid metrics token' });
+      return;
+    }
     res.set('Content-Type', register.contentType);
     res.send(await register.metrics());
   }

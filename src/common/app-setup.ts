@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { ApiKeyGuard } from './api-key.guard';
 import { correlationIdMiddleware } from './correlation/correlation-id.middleware';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { metricsMiddleware } from './metrics/metrics';
@@ -15,6 +16,8 @@ export function configureApp(app: INestApplication): void {
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
+  // Writes need X-Api-Key when API_KEY is set (Render: no gateway in front of the service).
+  app.useGlobalGuards(new ApiKeyGuard());
   app.enableShutdownHooks();
 }
 
@@ -24,7 +27,7 @@ export function setupSwagger(app: INestApplication): void {
     .setTitle('HPMS Room Service')
     .setDescription('Room types, rates and each room’s housekeeping state')
     .setVersion('0.1.0')
-    // Declared only; the API gateway (Caddy) enforces the key on writes.
+    // Caddy checks the key under Docker Compose; the service checks it itself when API_KEY is set.
     .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, API_KEY_SCHEME)
     .addSecurityRequirements(API_KEY_SCHEME)
     .build();
