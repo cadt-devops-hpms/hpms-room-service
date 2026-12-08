@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { App } from 'supertest/types';
 import type { DomainEvent } from '../../src/common/events/contracts';
 import { createTestApp, resetDb, type TestContext } from './app';
 
@@ -108,5 +110,18 @@ describe('Room event consumer (integration)', () => {
   it('an event for an unknown room is acked without side effects', async () => {
     await expect(ctx.consumer.onEvent(event('reservation.checked_out', randomUUID()))).resolves.toBeUndefined();
     expect(await ctx.prisma.processedEvent.count()).toBe(0);
+  });
+
+  it('POST /events (how other services deliver events) reaches the same handler', async () => {
+    const http = ctx.app.getHttpServer() as App;
+    const room = await makeRoom();
+    const evt = event('reservation.checked_in', room.id);
+    const res = await request(http).post('/events').send(evt).expect(200);
+    expect(res.body).toEqual({ eventId: evt.eventId, eventType: 'reservation.checked_in', handled: true });
+    expect(await statusOf(room.id)).toBe('OCCUPIED');
+
+    const other = await request(http).post('/events').send(event('reservation.confirmed', room.id)).expect(200);
+    expect(other.body).toMatchObject({ handled: false });
+    await request(http).post('/events').send({ hello: 'world' }).expect(400);
   });
 });

@@ -1,4 +1,4 @@
-# Local dev only: this service's Postgres (+ optional RabbitMQ).
+# Local dev only: this service's Postgres.
 # The full stack (all 4 services, Caddy, one shared Postgres) lives in hpms-infra.
 services:
   postgres:
@@ -19,24 +19,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  # Optional: docker compose --profile events up -d --wait
-  rabbitmq:
-    image: rabbitmq:4-management-alpine
-    container_name: room-rabbitmq
-    hostname: rabbitmq
-    profiles: [events]
-    environment:
-      RABBITMQ_DEFAULT_USER: hpms
-      RABBITMQ_DEFAULT_PASS: change-me
-    ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
 
 volumes:
   room-pgdata:

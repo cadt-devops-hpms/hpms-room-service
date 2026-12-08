@@ -1,7 +1,7 @@
 # hpms-room-service
 
 Room types, rates and each room's current housekeeping state for HPMS (guide §5).
-NestJS 11 · Prisma 6 · PostgreSQL 16 · RabbitMQ 4 (`@golevelup/nestjs-rabbitmq`). Port **3002**.
+NestJS 11 · Prisma 6 · PostgreSQL 16. Port **3002**.
 
 Swagger UI: `http://localhost:3002/rooms/docs` (OpenAPI JSON at `/rooms/docs-json`).
 The `x-api-key` header is declared in Swagger but enforced by Caddy, not here.
@@ -50,14 +50,16 @@ is not subscribed (the guest never checked in).
 
 ## Events
 
-One queue, `room-service.q`, bound to the 5 keys above on the `hpms.events` topic exchange, with one
-handler that dispatches on `eventType` (`src/rooms/room-events.consumer.ts`). A handler error is
-retried 3 times on our own queue, then dead-lettered to `room-service.dlq` through `hpms.events.dlx`
-(`src/common/events/consumer-options.ts`). Malformed events and events for unknown rooms are logged
-and acked, because a retry can't fix them.
+reservation-service and cleaning-service send the 5 event types above to `POST /events`
+(`src/rooms/events.controller.ts`, hidden from Swagger). One handler dispatches on `eventType`
+(`src/rooms/room-events.consumer.ts`); other types answer `200 {"handled": false}`.
 
-Without `RABBITMQ_URL` the service starts without a broker and logs a warning that consumers are not
-running. Tests rely on this.
+- **Retries:** a handler error (e.g. the database is down) answers 500, and the sender retries:
+  3 attempts in all, then it logs `Event delivery failed; giving up` as an error.
+- **No retry needed:** malformed events and events for unknown rooms are logged and answer 200.
+- **Duplicates:** a retried event is applied once (`ProcessedEvent`).
+- **Access:** under Docker Compose, Caddy has no `/events` route, so only the other containers can
+  call it. On Render it is public but, like every write, needs `X-Api-Key`.
 
 ## Environment
 
@@ -67,7 +69,6 @@ running. Tests rely on this.
 | `PORT` | `3002` | HTTP port |
 | `DOCS_PREFIX` | `rooms` | Swagger at `/${DOCS_PREFIX}/docs` |
 | `DATABASE_URL` | `postgresql://room_user:…@localhost:5433/room_db` | Postgres |
-| `RABBITMQ_URL` | `amqp://hpms:…@localhost:5672` | Broker; optional locally, required on the VM |
 | `TEST_DATABASE_URL` | `…/room_db_test` | Integration tests use it instead of `DATABASE_URL` |
 | `POSTGRES_USER/PASSWORD/DB` | | Read by the local `docker-compose.yml` |
 | `LOG_LEVEL` | `info` | pino level (tests default to `silent`) |
@@ -79,7 +80,6 @@ Copy `.env.example` to `.env` and replace `change-me` with a real password
 
 ```bash
 docker compose up -d --wait                    # Postgres 16 on 127.0.0.1:5433 (room_db + room_db_test)
-docker compose --profile events up -d --wait   # ... plus RabbitMQ on 5672 / UI on 15672 (optional)
 npm install
 npx prisma migrate deploy
 npm run start:dev                              # http://localhost:3002/rooms/docs
@@ -90,7 +90,7 @@ Port 5433 lets it run next to guest-service's Postgres on 5432.
 ## Tests
 
 ```bash
-npm test                    # unit: state machine, applyTransition, consumer dispatch, retry/DLQ handler
+npm test                    # unit: state machine, applyTransition, consumer dispatch, POST /events
 npm run test:integration    # real Postgres: CRUD, 409s, history, duplicate/stale/concurrent events, /metrics
 npm run lint && npx tsc --noEmit
 ```
@@ -98,9 +98,6 @@ npm run lint && npx tsc --noEmit
 Before the first integration run, migrate the test DB:
 `DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy`. The integration tests truncate every
 table and refuse to run against any database other than `TEST_DATABASE_URL`.
-
-`@golevelup/nestjs-rabbitmq` → `amqp-connection-manager` → `promise-breaker@7` is ESM-only. Node 22
-loads it natively; Jest needs the `transformIgnorePatterns` entry in `package.json`.
 
 ## Docker
 

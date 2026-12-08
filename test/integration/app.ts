@@ -13,7 +13,6 @@ export interface TestContext {
 }
 
 export async function createTestApp(): Promise<TestContext> {
-  delete process.env.RABBITMQ_URL; // never talk to a real broker from tests
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication({ bufferLogs: true });
   app.useLogger(app.get(Logger));

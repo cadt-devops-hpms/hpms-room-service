@@ -46,7 +46,7 @@ describe('ApiKeyGuard', () => {
     expect(guard.canActivate(ctx('PATCH', { 'x-api-key': KEY }))).toBe(true);
   });
 
-  it('ignores non-HTTP contexts such as RabbitMQ handlers', () => {
+  it('ignores non-HTTP contexts', () => {
     process.env.API_KEY = KEY;
     expect(guard.canActivate(ctx('POST', {}, 'rmq'))).toBe(true);
   });
