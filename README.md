@@ -4,7 +4,21 @@ Room types, rates and each room's current housekeeping state for HPMS (guide §5
 NestJS 11 · Prisma 6 · PostgreSQL 16. Port **3002**.
 
 Swagger UI: `http://localhost:3002/rooms/docs` (OpenAPI JSON at `/rooms/docs-json`).
-The `x-api-key` header is declared in Swagger but enforced by Caddy, not here.
+The `x-api-key` header is checked by Caddy under Docker Compose, and by the service itself when
+`API_KEY` is set (Render).
+
+## Live deployment
+
+Deployed on [Render](https://render.com) (free plan, Singapore) with its own [Neon](https://neon.tech) PostgreSQL database.
+
+| | URL |
+|---|---|
+| API | https://hpms-room-service.onrender.com/rooms (and /room-types) |
+| Swagger UI (docs) | https://hpms-room-service.onrender.com/rooms/docs |
+| OpenAPI JSON | https://hpms-room-service.onrender.com/rooms/docs-json |
+| Health | https://hpms-room-service.onrender.com/health |
+
+Free Render services sleep after 15 idle minutes, so the first request can take about a minute. Writes (`POST`, `PATCH`) need the `X-Api-Key` header.
 
 ## Endpoints
 
